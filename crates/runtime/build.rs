@@ -26,7 +26,10 @@ fn main() {
         ],
         (false, false) => &[],
     };
-    if !exports.is_empty() {
+    if on("ASI") {
+        assert!(exports.is_empty(), "one kind of DLL per build: asi, standin or pengvin");
+        println!("cargo:rustc-cdylib-link-arg=/ENTRY:truekeys_asi_main");
+    } else if !exports.is_empty() {
         println!("cargo:rustc-cdylib-link-arg=/ENTRY:truekeys_dll_main");
         for (export, internal) in exports {
             println!("cargo:rustc-cdylib-link-arg=/EXPORT:{export}={internal}");

@@ -132,7 +132,7 @@ pub enum Found {
 #[cfg(not(test))]
 pub fn check(vodka: bool) -> (Found, String) {
     if host::sys::env_var("LARP_MNK").is_some_and(|v| flag(&String::from_utf16_lossy(&v)) == Some(false)) {
-        return (Found::NoFile, String::from("VODKA: its own keyboard mode is off (LARP_MNK=0)"));
+        return (Found::NoFile, String::from("VODKA WARNING: keyboard and mouse are switched off in the host (LARP_MNK=0). Tequila then keeps every key from the game, and truekeys gets none: switch them on again and put Enabled = 0 in bindings.ini instead"));
     }
     let Some(units) = host::sys::env_var("LARP_MNK_BINDINGS") else {
         let l = if vodka { "VODKA: vodka = on, but the game wasn't started by VODKA's launcher (no LARP_MNK_BINDINGS): nothing to check" } else { "" };

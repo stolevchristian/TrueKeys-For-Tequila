@@ -112,6 +112,15 @@ fn find_game_dir() -> Vec<u16> {
             cands.push(d);
         }
     };
+    // Tequila's native version runs from a folder of its own and names the game's.
+    if crate::hooks::own_program() {
+        if let Some(mut d) = env_var("LARP_GAME_DIR").filter(|d| !d.is_empty()) {
+            if !d.ends_with(&[u16::from(b'\\')]) && !d.ends_with(&[u16::from(b'/')]) {
+                d.push(u16::from(b'\\'));
+            }
+            add(d);
+        }
+    }
     let own = own_base();
     for f in [win::GET_MODULE_FILE_NAME_W.get(), SYS_GET_MODULE_FILE_NAME_W.get()] {
         for m in [crate::hooks::game_base(), 0, own] {

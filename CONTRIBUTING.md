@@ -55,12 +55,12 @@ These rules cover the defaults and the code. Players can bind anything they like
 
 ## Before you open a pull request
 
-- **Test it in the game** on the [supported build](README.md#supported-build). In the PR, say which
+- **Test it in the game** on the [supported build](README-truekeys.md#supported-build). In the PR, say which
   host and which states you tried. Try each change more than once, especially taps and holds: one
   try that works can be luck.
 - **Don't edit `[native]` lines while the game runs.** Native binds are set up at start-up, and
   swapping them mid-game can crash it. Change them with the game closed. Other sections reload live.
-- **Run the tests** (the commands are under [Build](README.md#build)):
+- **Run the tests** (the commands are under [Build](README-truekeys.md#build)):
   `cargo test --target x86_64-unknown-linux-gnu -p truekeys-host -p truekeys-controls -p truekeys-runtime`,
   `cargo test --target x86_64-unknown-linux-gnu` in `installer/`, and
   `python3 -m unittest discover -s patcher`.

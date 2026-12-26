@@ -15,6 +15,8 @@ extern crate alloc;
 #[path = "../../controls/src/config.rs"]
 #[allow(dead_code)]
 mod config;
+#[cfg(all(feature = "asi", not(test)))]
+mod asi;
 mod glyphs;
 mod icons;
 #[cfg(all(any(feature = "standin", feature = "pengvin"), not(test)))]

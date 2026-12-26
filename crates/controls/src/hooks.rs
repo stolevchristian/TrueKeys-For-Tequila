@@ -628,6 +628,17 @@ fn f(a: &AtomicU32) -> f32 {
     f32::from_bits(a.load(Ordering::Relaxed))
 }
 
+/// The pad writers, and where each goes on as the game has it once its entry is hooked
+/// ([`detour_pad`]); 0: the entry is the game's.
+const WRITERS: [u32; 4] = [WRITE_BUTTON, WRITE_TRIGGER, WRITE_LEFT_STICK, WRITE_RIGHT_STICK];
+static MOVED: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+
+/// Where to call the game's pad writer at `rva`.
+fn writer(base: usize, rva: u32) -> usize {
+    let moved = WRITERS.iter().position(|&w| w == rva).map_or(0, |i| MOVED[i].load(Ordering::Acquire));
+    if moved != 0 { moved } else { base + rva as usize }
+}
+
 unsafe extern "system" fn write_button(device: *mut u8, index: u32, raw: u32) {
     let base = BASE.load(Ordering::Relaxed);
     let held = index < 32 && HELD.load(Ordering::Relaxed) & (1 << index) != 0;
@@ -638,13 +649,13 @@ unsafe extern "system" fn write_button(device: *mut u8, index: u32, raw: u32) {
         host_pad_seen();
     }
     let raw = if suppressed || host_pad_dropped() { 0 } else { raw };
-    let w: unsafe extern "system" fn(*mut u8, u32, u32) = core::mem::transmute(base + WRITE_BUTTON as usize);
+    let w: unsafe extern "system" fn(*mut u8, u32, u32) = core::mem::transmute(writer(base, WRITE_BUTTON));
     w(device, index, if held { 1 } else { raw });
 }
 
 unsafe fn trigger(device: *mut u8, axis: u32, raw: f32, dz: f32, limit: f32, add: f32) {
     let base = BASE.load(Ordering::Relaxed);
-    let w: unsafe extern "system" fn(*mut u8, u32, f32, f32, f32) = core::mem::transmute(base + WRITE_TRIGGER as usize);
+    let w: unsafe extern "system" fn(*mut u8, u32, f32, f32, f32) = core::mem::transmute(writer(base, WRITE_TRIGGER));
     if raw > HOST_PAD_FAR {
         host_pad_seen();
     }
@@ -673,8 +684,13 @@ unsafe extern "system" fn write_left_stick(device: *mut u8, x: f32, y: f32) {
     } else {
         (x, y)
     };
-    let w: unsafe extern "system" fn(*mut u8, f32, f32) = core::mem::transmute(base + WRITE_LEFT_STICK as usize);
+    let w: unsafe extern "system" fn(*mut u8, f32, f32) = core::mem::transmute(writer(base, WRITE_LEFT_STICK));
     w(device, x, y);
+}
+
+/// Both triggers, by the writer's own number for them (0: left).
+unsafe extern "system" fn write_either_trigger(device: *mut u8, axis: u32, raw: f32, dz: f32, limit: f32) {
+    trigger(device, axis, raw, dz, limit, f(if axis == 0 { &LT } else { &RT }));
 }
 
 /// The mod's per-frame step. It runs right after the game's input update ([`input_update`]): once
@@ -811,7 +827,7 @@ unsafe extern "system" fn write_right_stick(device: *mut u8, x: f32, y: f32) {
     } else {
         (x, y)
     };
-    let w: unsafe extern "system" fn(*mut u8, f32, f32) = core::mem::transmute(base + WRITE_RIGHT_STICK as usize);
+    let w: unsafe extern "system" fn(*mut u8, f32, f32) = core::mem::transmute(writer(base, WRITE_RIGHT_STICK));
     w(device, x, y);
 }
 
@@ -855,6 +871,16 @@ fn pad_sites() -> alloc::vec::Vec<CallSite> {
     v
 }
 
+/// The pad hooks where a host has its own pad update in place of the game's (Tequila's native
+/// version): the calls of [`pad_sites`] never run there, and the host's update calls the game's
+/// writers itself. So the writers are hooked where they begin.
+unsafe fn detour_pad(base: usize) -> Result<(), String> {
+    let ours = [write_button as *const () as usize, write_either_trigger as *const () as usize, write_left_stick as *const () as usize, write_right_stick as *const () as usize];
+    let sites: alloc::vec::Vec<(u32, usize)> = WRITERS.into_iter().zip(ours).collect();
+    // `moved` hears of each place before any entry leads to ours: a call in between goes on there.
+    host::detour::entries(base, &sites, |i, at| MOVED[i].store(at, Ordering::Release)).map_err(String::from)
+}
+
 /// What got installed.
 #[derive(Clone, Copy, Default)]
 pub struct Installed {
@@ -889,7 +915,8 @@ pub fn install(base: usize, size: usize, notes: &mut alloc::vec::Vec<String>) ->
             Ok(()) => done.digital = true,
             Err(e) => notes.push(alloc::format!("pressed-bit hooks: {e}")),
         }
-        match status(redirect_with_tail_jumps(base, size, &pad_sites(), &[])) {
+        let pad = if host::hooks::own_program() { detour_pad(base) } else { status(redirect_with_tail_jumps(base, size, &pad_sites(), &[])) };
+        match pad {
             Ok(()) => done.pad = true,
             Err(e) => notes.push(alloc::format!("pad hooks (pad: targets, menu hold): {e}")),
         }

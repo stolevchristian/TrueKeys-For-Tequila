@@ -27,6 +27,16 @@ jobs:
           cargo build --release
           cargo build --release -p truekeys-runtime --features standin --target-dir target/standin
           cargo build --release -p truekeys-runtime --features pengvin --target-dir target/pengvin
+      - name: Mod for Tequila's native version
+        run: |
+          cargo build --release -p truekeys-runtime --features asi --target-dir target/asi
+          mkdir -p dist/tequila
+          cp target/asi/x86_64-pc-windows-msvc/release/truekeys_runtime.dll dist/tequila/truekeys.asi
+          cp README.md LICENSE THIRD-PARTY.md dist/tequila/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: truekeys-for-tequila
+          path: dist/tequila
       - name: Icon library
         run: python3 tools/build_icon_library.py
       - name: Installer (Linux)
@@ -40,7 +50,8 @@ jobs:
           cp target/x86_64-pc-windows-msvc/release/truekeys_runtime.dll out/input_icons_truekeys.gfx config/truekeys.ini dist/truekeys/
           cp patcher/truekeys_patch.py patcher/ini_upgrade.py dist/truekeys/patcher/
           cp -r config/previous dist/truekeys/previous
-          cp README.md LICENSE THIRD-PARTY.md dist/truekeys/
+          cp README-truekeys.md dist/truekeys/README.md
+          cp LICENSE THIRD-PARTY.md dist/truekeys/
           cp assets/kenney/License.txt dist/truekeys/Kenney-License.txt
           cp installer/target/x86_64-unknown-linux-gnu/release/truekeys dist/installer/
       - uses: actions/upload-artifact@v4
@@ -80,22 +91,3 @@ jobs:
         with:
           name: installer-windows
           path: installer/target/x86_64-pc-windows-msvc/release/truekeys.exe
-
-  release:
-    # A version tag (v0.2.0 ...) publishes both installers as a release.
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, installer-windows]
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-      - name: Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            artifacts/installer-windows/truekeys.exe
-            artifacts/installer-linux/truekeys
-          generate_release_notes: true
